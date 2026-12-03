@@ -1,4 +1,4 @@
-# moodle-local_eiperformance
+# moodle-local_eiperformancepro
 # Emotional Intelligence & Academic Performance Predictor (`local_eiperformancepro`)
 
 A Moodle local plugin that measures student Emotional Intelligence (EI) across five domains (Self-Awareness, Self-Regulation, Intrinsic Motivation, Empathy, and Social Skills) and combines those scores with Moodle LMS engagement metrics to predict academic performance levels.

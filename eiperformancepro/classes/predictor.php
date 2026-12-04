@@ -1,26 +1,62 @@
 <?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 namespace local_eiperformancepro;
 
 defined('MOODLE_INTERNAL') || die();
 
+/**
+ * Emotional Intelligence and Academic Performance Prediction engine.
+ *
+ * @package    local_eiperformancepro
+ * @copyright  2026 Urmila R. Pol
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class predictor {
 
     /**
-     * Save a student's EI assessment and immediately run the academic performance prediction.
+     * Save student EI assessment responses and generate updated course performance predictions.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @param \stdClass $formdata
+     * @return array
      */
     public static function save_assessment_and_predict(int $userid, int $courseid, \stdClass $formdata): array {
         global $DB;
 
-        $sa = ($formdata->sa1 + $formdata->sa2) / 2.0;
-        $sr = ($formdata->sr1 + $formdata->sr2) / 2.0;
-        $mo = ($formdata->mo1 + $formdata->mo2) / 2.0;
-        $em = ($formdata->em1 + $formdata->em2) / 2.0;
-        $ss = ($formdata->ss1 + $formdata->ss2) / 2.0;
+        $sa1 = (int)($formdata->sa1 ?? 3);
+        $sa2 = (int)($formdata->sa2 ?? 3);
+        $sr1 = (int)($formdata->sr1 ?? 3);
+        $sr2 = (int)($formdata->sr2 ?? 3);
+        $mo1 = (int)($formdata->mo1 ?? 3);
+        $mo2 = (int)($formdata->mo2 ?? 3);
+        $em1 = (int)($formdata->em1 ?? 3);
+        $em2 = (int)($formdata->em2 ?? 3);
+        $ss1 = (int)($formdata->ss1 ?? 3);
+        $ss2 = (int)($formdata->ss2 ?? 3);
 
-        // Weighted EI composite score normalized to 0-100.
-        // Self-regulation (30%) and Motivation (30%) carry the highest academic predictive weight.
-        $weighted_1_to_5 = ($sr * 0.30) + ($mo * 0.30) + ($sa * 0.15) + ($ss * 0.15) + ($em * 0.10);
-        $overall_ei = round((($weighted_1_to_5 - 1.0) / 4.0) * 100.0, 2);
+        $sa = ($sa1 + $sa2) / 2.0;
+        $sr = ($sr1 + $sr2) / 2.0;
+        $mo = ($mo1 + $mo2) / 2.0;
+        $em = ($em1 + $em2) / 2.0;
+        $ss = ($ss1 + $ss2) / 2.0;
+
+        $weighted = ($sr * 0.30) + ($mo * 0.30) + ($sa * 0.15) + ($ss * 0.15) + ($em * 0.10);
+        $overallei = round((($weighted - 1.0) / 4.0) * 100.0, 2);
 
         $record = (object)[
             'userid' => $userid,
@@ -30,24 +66,27 @@ class predictor {
             'motivation' => round($mo, 2),
             'empathy' => round($em, 2),
             'socialskills' => round($ss, 2),
-            'overall_ei' => $overall_ei,
+            'overall_ei' => $overallei,
             'timecreated' => time(),
         ];
 
-        $DB->insert_record('local_ei_assessments', $record);
+        $DB->insert_record('local_eiperformancepro_ei', $record);
 
         return self::predict_academic_performance($userid, $courseid);
     }
 
     /**
-     * Predict academic performance tier using EI domain scores + live Moodle LMS behavior.
+     * Calculate academic performance tier combining latest EI score with Moodle LMS engagement.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @return array
      */
     public static function predict_academic_performance(int $userid, int $courseid): array {
         global $DB;
 
-        // 1. Fetch latest EI assessment (default to neutral 50.0 if not yet taken).
         $assessments = $DB->get_records(
-            'local_ei_assessments',
+            'local_eiperformancepro_ei',
             ['userid' => $userid, 'courseid' => $courseid],
             'timecreated DESC',
             '*',
@@ -55,44 +94,42 @@ class predictor {
             1
         );
 
-        $ei_score = 50.0;
+        $eiscore = 50.0;
         $insights = [];
-        $latest_ei = null;
 
         if (!empty($assessments)) {
-            $latest_ei = reset($assessments);
-            $ei_score = (float)$latest_ei->overall_ei;
+            $latest = reset($assessments);
+            $eiscore = (float)$latest->overall_ei;
 
-            // Domain-specific diagnostic feedback.
-            if ((float)$latest_ei->selfregulation < 3.0) {
-                $insights[] = 'Low Self-Regulation: High vulnerability to exam anxiety and procrastination; recommend breaking assignments into smaller milestones.';
+            if ((float)$latest->selfregulation < 3.0) {
+                $insights[] = 'Low Self-Regulation: High vulnerability to exam anxiety and procrastination; break tasks into smaller milestones.';
             }
-            if ((float)$latest_ei->motivation < 3.0) {
-                $insights[] = 'Low Intrinsic Motivation: May disengage after difficult topics; recommend mentor check-in and goal-setting.';
+            if ((float)$latest->motivation < 3.0) {
+                $insights[] = 'Low Intrinsic Motivation: May lose momentum on difficult topics; schedule mentor check-ins and clear study goals.';
             }
-            if ((float)$latest_ei->socialskills < 3.0) {
-                $insights[] = 'Low Social/Help-Seeking Score: Unlikely to ask questions when stuck; encourage study-group pairing.';
+            if ((float)$latest->socialskills < 3.0) {
+                $insights[] = 'Low Social/Help-Seeking Score: Less likely to ask for help early; encourage peer study groups.';
             }
-            if ((float)$latest_ei->selfregulation >= 4.0 && (float)$latest_ei->motivation >= 4.0) {
-                $insights[] = 'Strong Self-Regulation & Motivation: High resilience and strong predictor of top-tier course completion.';
+            if ((float)$latest->selfregulation >= 4.0 && (float)$latest->motivation >= 4.0) {
+                $insights[] = 'Strong Self-Regulation & Motivation: High academic resilience and strong completion outlook.';
             }
         } else {
-            $insights[] = 'EI self-assessment not yet completed; prediction relies primarily on LMS activity.';
+            $insights[] = 'EI self-assessment not yet submitted; score relies on current LMS activity.';
         }
 
-        // 2. Compute LMS Engagement & Behavioral Score (0-100).
-        // A. On-time Assignment Submission Rate (50 points max).
+        // 1. Assignment submission progress (50 pts).
         $totalassign = $DB->count_records('assign', ['course' => $courseid]);
         $submitsql = "SELECT COUNT(s.id)
                         FROM {assign_submission} s
                         JOIN {assign} a ON a.id = s.assignment
                        WHERE a.course = :courseid
                          AND s.userid = :userid
-                         AND s.status = 'submitted'";
+                         AND s.status = 'submitted'
+                         AND s.latest = 1";
         $submitted = $DB->count_records_sql($submitsql, ['courseid' => $courseid, 'userid' => $userid]);
-        $assign_pts = ($totalassign > 0) ? min(50.0, ($submitted / $totalassign) * 50.0) : 35.0;
+        $assignpts = ($totalassign > 0) ? min(50.0, ($submitted / $totalassign) * 50.0) : 35.0;
 
-        // B. Current Course Gradebook Standing (35 points max).
+        // 2. Course gradebook standing (35 pts).
         $gradesql = "SELECT gg.finalgrade, gi.grademax
                        FROM {grade_grades} gg
                        JOIN {grade_items} gi ON gi.id = gg.itemid
@@ -100,37 +137,34 @@ class predictor {
                         AND gi.itemtype = 'course'
                         AND gg.userid = :userid";
         $coursegrade = $DB->get_record_sql($gradesql, ['courseid' => $courseid, 'userid' => $userid]);
-        $grade_pts = 22.0; // Default baseline before grades are posted.
+        $gradepts = 22.0;
         if ($coursegrade && $coursegrade->finalgrade !== null && (float)$coursegrade->grademax > 0) {
-            $grade_pts = ((float)$coursegrade->finalgrade / (float)$coursegrade->grademax) * 35.0;
+            $gradepts = ((float)$coursegrade->finalgrade / (float)$coursegrade->grademax) * 35.0;
         }
 
-        // C. Forum & Peer Collaboration Activity (15 points max).
+        // 3. Forum participation (15 pts).
         $forumsql = "SELECT COUNT(fp.id)
                        FROM {forum_posts} fp
                        JOIN {forum_discussions} fd ON fd.id = fp.discussion
                       WHERE fd.course = :courseid
                         AND fp.userid = :userid";
         $posts = $DB->count_records_sql($forumsql, ['courseid' => $courseid, 'userid' => $userid]);
-        $forum_pts = min(15.0, $posts * 3.0);
+        $forumpts = min(15.0, $posts * 3.0);
 
-        $lms_score = round($assign_pts + $grade_pts + $forum_pts, 2);
+        $lmsscore = round($assignpts + $gradepts + $forumpts, 2);
+        $predictedpct = round(($eiscore * 0.45) + ($lmsscore * 0.55), 2);
 
-        // 3. Combined Academic Performance Prediction (45% EI + 55% LMS Behavior).
-        $predicted_pct = round(($ei_score * 0.45) + ($lms_score * 0.55), 2);
-
-        if ($predicted_pct >= 80.0) {
+        if ($predictedpct >= 80.0) {
             $level = 'High Distinction (A)';
-        } else if ($predicted_pct >= 65.0) {
+        } elseif ($predictedpct >= 65.0) {
             $level = 'Proficient / On-Track (B)';
-        } else if ($predicted_pct >= 50.0) {
+        } elseif ($predictedpct >= 50.0) {
             $level = 'Developing / Moderate (C)';
         } else {
             $level = 'At-Risk / Needs Support (D/F)';
         }
 
-        // Save or update prediction record.
-        $existing = $DB->get_record('local_ei_predictions', [
+        $existing = $DB->get_record('local_eiperformancepro_pr', [
             'userid' => $userid,
             'courseid' => $courseid,
         ]);
@@ -138,9 +172,9 @@ class predictor {
         $preddata = (object)[
             'userid' => $userid,
             'courseid' => $courseid,
-            'ei_score' => $ei_score,
-            'lms_engagement_score' => $lms_score,
-            'predicted_grade_pct' => $predicted_pct,
+            'ei_score' => $eiscore,
+            'lms_engagement_score' => $lmsscore,
+            'predicted_grade_pct' => $predictedpct,
             'performance_level' => $level,
             'insights' => json_encode($insights),
             'timemodified' => time(),
@@ -148,17 +182,83 @@ class predictor {
 
         if ($existing) {
             $preddata->id = $existing->id;
-            $DB->update_record('local_ei_predictions', $preddata);
+            $DB->update_record('local_eiperformancepro_pr', $preddata);
         } else {
-            $DB->insert_record('local_ei_predictions', $preddata);
+            $DB->insert_record('local_eiperformancepro_pr', $preddata);
         }
 
         return [
-            'ei_score' => $ei_score,
-            'lms_score' => $lms_score,
-            'predicted_pct' => $predicted_pct,
+            'ei_score' => $eiscore,
+            'lms_score' => $lmsscore,
+            'predicted_pct' => $predictedpct,
             'performance_level' => $level,
             'insights' => $insights,
+        ];
+    }
+
+    /**
+     * Compute cross-course average scores and an overall academic remark for a student.
+     *
+     * @param int $userid
+     * @param int $limitcourses
+     * @return array
+     */
+    public static function get_overall_student_summary(int $userid, int $limitcourses = 10): array {
+        global $DB;
+
+        $sql = "SELECT p.courseid, c.fullname, p.ei_score, p.lms_engagement_score, p.predicted_grade_pct, p.performance_level
+                  FROM {local_eiperformancepro_pr} p
+                  JOIN {course} c ON c.id = p.courseid
+                 WHERE p.userid = :userid
+                   AND c.id > 1
+                   AND c.visible = 1
+              ORDER BY c.sortorder ASC, c.fullname ASC";
+
+        $records = $DB->get_records_sql($sql, ['userid' => $userid], 0, $limitcourses);
+
+        if (empty($records)) {
+            return [
+                'coursecount' => 0,
+                'avg_ei' => 0.0,
+                'avg_lms' => 0.0,
+                'avg_predicted_pct' => 0.0,
+                'remark' => 'No course predictions available yet.',
+                'courses' => [],
+            ];
+        }
+
+        $count = count($records);
+        $sumei = 0.0;
+        $sumlms = 0.0;
+        $sumpred = 0.0;
+
+        foreach ($records as $rec) {
+            $sumei += (float)$rec->ei_score;
+            $sumlms += (float)$rec->lms_engagement_score;
+            $sumpred += (float)$rec->predicted_grade_pct;
+        }
+
+        $avgei = round($sumei / $count, 2);
+        $avglms = round($sumlms / $count, 2);
+        $avgpred = round($sumpred / $count, 2);
+
+        if ($avgpred >= 80.0 && $avgei >= 70.0) {
+            $remark = 'Strong Overall Standing: High predicted performance supported by strong emotional self-regulation and engagement across courses.';
+        } elseif ($avgpred >= 65.0) {
+            $remark = 'Satisfactory Overall Standing: On track across courses; targeted study habits can lift borderline subjects further.';
+        } elseif ($avgpred >= 50.0) {
+            $remark = 'Moderate / Variable Standing: Needs closer time management, consistent submissions, and active help-seeking in lower-scoring courses.';
+        } else {
+            $remark = 'Priority Support Recommended: Predicted performance is below threshold across tracked courses; schedule academic mentoring and workload review.';
+        }
+
+        return [
+            'coursecount' => $count,
+            'avg_ei' => $avgei,
+            'avg_lms' => $avglms,
+            'avg_predicted_pct' => $avgpred,
+            'remark' => $remark,
+            'courses' => $records,
         ];
     }
 }

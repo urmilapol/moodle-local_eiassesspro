@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/eiperformancepro/db" VERSION="20261202" COMMENT="Emotional Intelligence and Academic Performance Prediction tables">
+<XMLDB PATH="local/eiperformancepro/db" VERSION="20261204" COMMENT="Emotional Intelligence and Academic Performance Prediction tables">
   <TABLES>
-    <TABLE NAME="local_ei_assessments" COMMENT="Student self-reported Emotional Intelligence domain scores">
+    <TABLE NAME="local_eiperformancepro_ei" COMMENT="Student self-reported Emotional Intelligence domain scores">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -21,7 +21,7 @@
         <INDEX NAME="user_course_idx" UNIQUE="false" FIELDS="userid, courseid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_ei_predictions" COMMENT="Predicted academic performance levels based on EI and LMS behavior">
+    <TABLE NAME="local_eiperformancepro_pr" COMMENT="Predicted academic performance levels based on EI and LMS behavior">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>

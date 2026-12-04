@@ -2,7 +2,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_eiperformancepro';
-$plugin->version   = 2026120300;
+$plugin->version   = 2026120400;
 $plugin->requires  = 2022041904;
 $plugin->supported = [400, 400];
 $plugin->maturity  = MATURITY_BETA;

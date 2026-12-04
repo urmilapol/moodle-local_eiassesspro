@@ -1,4 +1,19 @@
 <?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 namespace local_eiperformancepro\privacy;
 
 use core_privacy\local\metadata\collection;
@@ -15,12 +30,12 @@ class provider implements
     \core_privacy\local\request\core_userlist_provider {
 
     public static function get_metadata(collection $collection): collection {
-        $collection->add_database_table('local_ei_assessments', [
+        $collection->add_database_table('local_eiperformancepro_ei', [
             'userid' => 'privacy:metadata',
             'overall_ei' => 'privacy:metadata',
         ], 'privacy:metadata');
 
-        $collection->add_database_table('local_ei_predictions', [
+        $collection->add_database_table('local_eiperformancepro_pr', [
             'userid' => 'privacy:metadata',
             'predicted_grade_pct' => 'privacy:metadata',
             'performance_level' => 'privacy:metadata',
@@ -33,7 +48,7 @@ class provider implements
         $contextlist = new contextlist();
         $sql = "SELECT ctx.id
                   FROM {context} ctx
-                  JOIN {local_ei_predictions} p ON p.courseid = ctx.instanceid AND ctx.contextlevel = :ctxlevel
+                  JOIN {local_eiperformancepro_pr} p ON p.courseid = ctx.instanceid AND ctx.contextlevel = :ctxlevel
                  WHERE p.userid = :userid";
         $contextlist->add_from_sql($sql, ['ctxlevel' => CONTEXT_COURSE, 'userid' => $userid]);
         return $contextlist;
@@ -44,7 +59,7 @@ class provider implements
         if ($context->contextlevel !== CONTEXT_COURSE) {
             return;
         }
-        $sql = "SELECT userid FROM {local_ei_predictions} WHERE courseid = :courseid";
+        $sql = "SELECT userid FROM {local_eiperformancepro_pr} WHERE courseid = :courseid";
         $userlist->add_from_sql('userid', $sql, ['courseid' => $context->instanceid]);
     }
 
@@ -53,7 +68,7 @@ class provider implements
         $userid = $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
             if ($context->contextlevel === CONTEXT_COURSE) {
-                $preds = $DB->get_records('local_ei_predictions', [
+                $preds = $DB->get_records('local_eiperformancepro_pr', [
                     'userid' => $userid,
                     'courseid' => $context->instanceid,
                 ]);
@@ -68,8 +83,8 @@ class provider implements
     public static function delete_data_for_all_users_in_context(\context $context): void {
         global $DB;
         if ($context->contextlevel === CONTEXT_COURSE) {
-            $DB->delete_records('local_ei_assessments', ['courseid' => $context->instanceid]);
-            $DB->delete_records('local_ei_predictions', ['courseid' => $context->instanceid]);
+            $DB->delete_records('local_eiperformancepro_ei', ['courseid' => $context->instanceid]);
+            $DB->delete_records('local_eiperformancepro_pr', ['courseid' => $context->instanceid]);
         }
     }
 
@@ -78,8 +93,8 @@ class provider implements
         $userid = $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
             if ($context->contextlevel === CONTEXT_COURSE) {
-                $DB->delete_records('local_ei_assessments', ['userid' => $userid, 'courseid' => $context->instanceid]);
-                $DB->delete_records('local_ei_predictions', ['userid' => $userid, 'courseid' => $context->instanceid]);
+                $DB->delete_records('local_eiperformancepro_ei', ['userid' => $userid, 'courseid' => $context->instanceid]);
+                $DB->delete_records('local_eiperformancepro_pr', ['userid' => $userid, 'courseid' => $context->instanceid]);
             }
         }
     }
@@ -94,8 +109,8 @@ class provider implements
         if (!empty($userids)) {
             [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
             $inparams['courseid'] = $context->instanceid;
-            $DB->delete_records_select('local_ei_assessments', "courseid = :courseid AND userid $insql", $inparams);
-            $DB->delete_records_select('local_ei_predictions', "courseid = :courseid AND userid $insql", $inparams);
+            $DB->delete_records_select('local_eiperformancepro_ei', "courseid = :courseid AND userid $insql", $inparams);
+            $DB->delete_records_select('local_eiperformancepro_pr', "courseid = :courseid AND userid $insql", $inparams);
         }
     }
 }

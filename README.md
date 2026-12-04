@@ -1,5 +1,5 @@
-# moodle-local_eiperformancepro
-# Emotional Intelligence & Academic Performance Predictor (`local_eiperformancepro`)
+ # moodle-local_eiassesspro
+# Emotional Intelligence & Academic Performance Predictor (`local_eiassesspro`)
 
 A Moodle local plugin that measures student Emotional Intelligence (EI) across five domains (Self-Awareness, Self-Regulation, Intrinsic Motivation, Empathy, and Social Skills) and combines those scores with Moodle LMS engagement metrics to predict academic performance levels.
 
@@ -8,6 +8,6 @@ A Moodle local plugin that measures student Emotional Intelligence (EI) across f
 - PHP 7.4 or 8.0+
 
 ## Installation
-1. Download or clone this repository into your Moodle installation's `/local/` directory as `eiperformancepro`:
+1. Download or clone this repository into your Moodle installation's `/local/` directory as `eiassesspro`:
    ```bash
-   git clone [https://github.com/](https://github.com/)<your-github-username>/moodle-local_eiperformancepro.git /path/to/moodle/local/eiperformancepro
+   git clone [https://github.com/](https://github.com/)<your-github-username>/moodle-local_eiassesspro.git /path/to/moodle/local/eiassesspro

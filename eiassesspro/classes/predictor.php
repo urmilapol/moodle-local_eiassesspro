@@ -1,0 +1,242 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_eiassesspro;
+
+defined('MOODLE_INTERNAL') || die();
+
+/**
+ * Emotional Intelligence and Academic Performance Prediction engine.
+ *
+ * @package    local_eiassesspro
+ * @copyright  2026 Urmila R. Pol
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class predictor {
+
+    public static function save_assessment_and_predict(int $userid, int $courseid, \stdClass $formdata): array {
+        global $DB;
+
+        $sa1 = (int)($formdata->sa1 ?? 3);
+        $sa2 = (int)($formdata->sa2 ?? 3);
+        $sr1 = (int)($formdata->sr1 ?? 3);
+        $sr2 = (int)($formdata->sr2 ?? 3);
+        $mo1 = (int)($formdata->mo1 ?? 3);
+        $mo2 = (int)($formdata->mo2 ?? 3);
+        $em1 = (int)($formdata->em1 ?? 3);
+        $em2 = (int)($formdata->em2 ?? 3);
+        $ss1 = (int)($formdata->ss1 ?? 3);
+        $ss2 = (int)($formdata->ss2 ?? 3);
+
+        $sa = ($sa1 + $sa2) / 2.0;
+        $sr = ($sr1 + $sr2) / 2.0;
+        $mo = ($mo1 + $mo2) / 2.0;
+        $em = ($em1 + $em2) / 2.0;
+        $ss = ($ss1 + $ss2) / 2.0;
+
+        $weighted = ($sr * 0.30) + ($mo * 0.30) + ($sa * 0.15) + ($ss * 0.15) + ($em * 0.10);
+        $overallei = round((($weighted - 1.0) / 4.0) * 100.0, 2);
+
+        $record = (object)[
+            'userid' => $userid,
+            'courseid' => $courseid,
+            'selfawareness' => round($sa, 2),
+            'selfregulation' => round($sr, 2),
+            'motivation' => round($mo, 2),
+            'empathy' => round($em, 2),
+            'socialskills' => round($ss, 2),
+            'overall_ei' => $overallei,
+            'timecreated' => time(),
+        ];
+
+        $DB->insert_record('local_eiassesspro_ei', $record);
+
+        return self::predict_academic_performance($userid, $courseid);
+    }
+
+    public static function predict_academic_performance(int $userid, int $courseid): array {
+        global $DB;
+
+        $assessments = $DB->get_records(
+            'local_eiassesspro_ei',
+            ['userid' => $userid, 'courseid' => $courseid],
+            'timecreated DESC',
+            '*',
+            0,
+            1
+        );
+
+        $eiscore = 50.0;
+        $insights = [];
+
+        if (!empty($assessments)) {
+            $latest = reset($assessments);
+            $eiscore = (float)$latest->overall_ei;
+
+            if ((float)$latest->selfregulation < 3.0) {
+                $insights[] = 'Low Self-Regulation: High vulnerability to exam anxiety and procrastination; break tasks into smaller milestones.';
+            }
+            if ((float)$latest->motivation < 3.0) {
+                $insights[] = 'Low Intrinsic Motivation: May lose momentum on difficult topics; schedule mentor check-ins and clear study goals.';
+            }
+            if ((float)$latest->socialskills < 3.0) {
+                $insights[] = 'Low Social/Help-Seeking Score: Less likely to ask for help early; encourage peer study groups.';
+            }
+            if ((float)$latest->selfregulation >= 4.0 && (float)$latest->motivation >= 4.0) {
+                $insights[] = 'Strong Self-Regulation & Motivation: High academic resilience and strong completion outlook.';
+            }
+        } else {
+            $insights[] = 'EI self-assessment not yet submitted; score relies on current LMS activity.';
+        }
+
+        // 1. Assignment submission progress (50 pts).
+        $totalassign = $DB->count_records('assign', ['course' => $courseid]);
+        $submitsql = "SELECT COUNT(s.id)
+                        FROM {assign_submission} s
+                        JOIN {assign} a ON a.id = s.assignment
+                       WHERE a.course = :courseid
+                         AND s.userid = :userid
+                         AND s.status = 'submitted'
+                         AND s.latest = 1";
+        $submitted = $DB->count_records_sql($submitsql, ['courseid' => $courseid, 'userid' => $userid]);
+        $assignpts = ($totalassign > 0) ? min(50.0, ($submitted / $totalassign) * 50.0) : 35.0;
+
+        // 2. Course gradebook standing (35 pts).
+        $gradesql = "SELECT gg.finalgrade, gi.grademax
+                       FROM {grade_grades} gg
+                       JOIN {grade_items} gi ON gi.id = gg.itemid
+                      WHERE gi.courseid = :courseid
+                        AND gi.itemtype = 'course'
+                        AND gg.userid = :userid";
+        $coursegrade = $DB->get_record_sql($gradesql, ['courseid' => $courseid, 'userid' => $userid]);
+        $gradepts = 22.0;
+        if ($coursegrade && $coursegrade->finalgrade !== null && (float)$coursegrade->grademax > 0) {
+            $gradepts = ((float)$coursegrade->finalgrade / (float)$coursegrade->grademax) * 35.0;
+        }
+
+        // 3. Forum participation (15 pts).
+        $forumsql = "SELECT COUNT(fp.id)
+                       FROM {forum_posts} fp
+                       JOIN {forum_discussions} fd ON fd.id = fp.discussion
+                      WHERE fd.course = :courseid
+                        AND fp.userid = :userid";
+        $posts = $DB->count_records_sql($forumsql, ['courseid' => $courseid, 'userid' => $userid]);
+        $forumpts = min(15.0, $posts * 3.0);
+
+        $lmsscore = round($assignpts + $gradepts + $forumpts, 2);
+        $predictedpct = round(($eiscore * 0.45) + ($lmsscore * 0.55), 2);
+
+        if ($predictedpct >= 80.0) {
+            $level = 'High Distinction (A)';
+        } elseif ($predictedpct >= 65.0) {
+            $level = 'Proficient / On-Track (B)';
+        } elseif ($predictedpct >= 50.0) {
+            $level = 'Developing / Moderate (C)';
+        } else {
+            $level = 'At-Risk / Needs Support (D/F)';
+        }
+
+        $existing = $DB->get_record('local_eiassesspro_pr', [
+            'userid' => $userid,
+            'courseid' => $courseid,
+        ]);
+
+        $preddata = (object)[
+            'userid' => $userid,
+            'courseid' => $courseid,
+            'ei_score' => $eiscore,
+            'lms_engagement_score' => $lmsscore,
+            'predicted_grade_pct' => $predictedpct,
+            'performance_level' => $level,
+            'insights' => json_encode($insights),
+            'timemodified' => time(),
+        ];
+
+        if ($existing) {
+            $preddata->id = $existing->id;
+            $DB->update_record('local_eiassesspro_pr', $preddata);
+        } else {
+            $DB->insert_record('local_eiassesspro_pr', $preddata);
+        }
+
+        return [
+            'ei_score' => $eiscore,
+            'lms_score' => $lmsscore,
+            'predicted_pct' => $predictedpct,
+            'performance_level' => $level,
+            'insights' => $insights,
+        ];
+    }
+
+    public static function get_overall_student_summary(int $userid, int $limitcourses = 10): array {
+        global $DB;
+
+        $sql = "SELECT p.courseid, c.fullname, p.ei_score, p.lms_engagement_score, p.predicted_grade_pct, p.performance_level
+                  FROM {local_eiassesspro_pr} p
+                  JOIN {course} c ON c.id = p.courseid
+                 WHERE p.userid = :userid
+                   AND c.id > 1
+                   AND c.visible = 1
+              ORDER BY c.sortorder ASC, c.fullname ASC";
+
+        $records = $DB->get_records_sql($sql, ['userid' => $userid], 0, $limitcourses);
+
+        if (empty($records)) {
+            return [
+                'coursecount' => 0,
+                'avg_ei' => 0.0,
+                'avg_lms' => 0.0,
+                'avg_predicted_pct' => 0.0,
+                'remark' => 'No course predictions available yet.',
+                'courses' => [],
+            ];
+        }
+
+        $count = count($records);
+        $sumei = 0.0;
+        $sumlms = 0.0;
+        $sumpred = 0.0;
+
+        foreach ($records as $rec) {
+            $sumei += (float)$rec->ei_score;
+            $sumlms += (float)$rec->lms_engagement_score;
+            $sumpred += (float)$rec->predicted_grade_pct;
+        }
+
+        $avgei = round($sumei / $count, 2);
+        $avglms = round($sumlms / $count, 2);
+        $avgpred = round($sumpred / $count, 2);
+
+        if ($avgpred >= 80.0 && $avgei >= 70.0) {
+            $remark = 'Strong Overall Standing: High predicted performance supported by strong emotional self-regulation and engagement across courses.';
+        } elseif ($avgpred >= 65.0) {
+            $remark = 'Satisfactory Overall Standing: On track across courses; targeted study habits can lift borderline subjects further.';
+        } elseif ($avgpred >= 50.0) {
+            $remark = 'Moderate / Variable Standing: Needs closer time management, consistent submissions, and active help-seeking in lower-scoring courses.';
+        } else {
+            $remark = 'Priority Support Recommended: Predicted performance is below threshold across tracked courses; schedule academic mentoring and workload review.';
+        }
+
+        return [
+            'coursecount' => $count,
+            'avg_ei' => $avgei,
+            'avg_lms' => $avglms,
+            'avg_predicted_pct' => $avgpred,
+            'remark' => $remark,
+            'courses' => $records,
+        ];
+    }
+}

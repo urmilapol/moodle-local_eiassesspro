@@ -14,14 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-/**
- * Privacy API provider for local_eiassesspro.
- *
- * @package    local_eiassesspro
- * @copyright  2026 Urmila R. Pol
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */
-
 namespace local_eiassesspro\privacy;
 
 use core_privacy\local\metadata\collection;
@@ -191,9 +183,16 @@ class provider implements
         if (!empty($userids)) {
             [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
             $inparams['courseid'] = $context->instanceid;
-            $DB->delete_records_select('local_eiassesspro_ei', "courseid = :courseid AND userid $insql", $inparams);
-            $DB->delete_records_select('local_eiassesspro_pr', "courseid = :courseid AND userid $insql", $inparams);
+            $DB->delete_records_select(
+                'local_eiassesspro_ei',
+                "courseid = :courseid AND userid $insql",
+                $inparams
+            );
+            $DB->delete_records_select(
+                'local_eiassesspro_pr',
+                "courseid = :courseid AND userid $insql",
+                $inparams
+            );
         }
     }
 }
-

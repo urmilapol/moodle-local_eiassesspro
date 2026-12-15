@@ -16,8 +16,6 @@
 
 namespace local_eiassesspro;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Emotional Intelligence and Academic Performance Prediction engine.
  *
@@ -26,7 +24,6 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class predictor {
-
     /**
      * Save student EI assessment responses and generate updated course performance predictions.
      *
@@ -156,9 +153,9 @@ class predictor {
 
         if ($predictedpct >= 80.0) {
             $level = get_string('tier_high', 'local_eiassesspro');
-        } elseif ($predictedpct >= 65.0) {
+        } else if ($predictedpct >= 65.0) {
             $level = get_string('tier_proficient', 'local_eiassesspro');
-        } elseif ($predictedpct >= 50.0) {
+        } else if ($predictedpct >= 50.0) {
             $level = get_string('tier_developing', 'local_eiassesspro');
         } else {
             $level = get_string('tier_atrisk', 'local_eiassesspro');
@@ -261,9 +258,9 @@ class predictor {
 
         if ($avgpred >= 80.0 && $avgei >= 70.0) {
             $remark = get_string('remark_strong', 'local_eiassesspro');
-        } elseif ($avgpred >= 65.0) {
+        } else if ($avgpred >= 65.0) {
             $remark = get_string('remark_satisfactory', 'local_eiassesspro');
-        } elseif ($avgpred >= 50.0) {
+        } else if ($avgpred >= 50.0) {
             $remark = get_string('remark_moderate', 'local_eiassesspro');
         } else {
             $remark = get_string('remark_priority', 'local_eiassesspro');

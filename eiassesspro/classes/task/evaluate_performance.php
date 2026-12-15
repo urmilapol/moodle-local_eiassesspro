@@ -16,8 +16,6 @@
 
 namespace local_eiassesspro\task;
 
-//defined('MOODLE_INTERNAL') || die();
-
 /**
  * Scheduled task to refresh student academic performance predictions.
  *
@@ -26,7 +24,6 @@ namespace local_eiassesspro\task;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class evaluate_performance extends \core\task\scheduled_task {
-
     /**
      * Return task name.
      *

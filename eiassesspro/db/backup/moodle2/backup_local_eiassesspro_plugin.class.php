@@ -22,13 +22,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-//defined('MOODLE_INTERNAL') || die();
-
 /**
  * Provides course-level backup elements for local_eiassesspro.
  */
 class backup_local_eiassesspro_plugin extends backup_local_plugin {
-
     /**
      * Define course plugin structure for EI assessments and predictions.
      *

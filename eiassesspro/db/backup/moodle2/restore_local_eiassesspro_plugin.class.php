@@ -22,13 +22,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-//defined('MOODLE_INTERNAL') || die();
-
 /**
  * Restores course-level EI assessments and predictions for local_eiassesspro.
  */
 class restore_local_eiassesspro_plugin extends restore_local_plugin {
-
     /**
      * Define restore paths for course plugin data.
      *

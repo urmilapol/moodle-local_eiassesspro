@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 /**
- * Adds the EI & Performance Predictor link to all course navigation menus.
+ * Adds the EI & Performance Predictor link to course navigation menus.
  *
  * @param navigation_node $navigation
  * @param stdClass $course
@@ -33,6 +33,12 @@ defined('MOODLE_INTERNAL') || die();
  */
 function local_eiassesspro_extend_navigation_course(navigation_node $navigation, stdClass $course, context_course $context) {
     if (!isloggedin() || isguestuser() || $course->id <= 1) {
+        return;
+    }
+
+    $canview = has_capability('local/eiassesspro:viewpredictions', $context);
+    $cantake = has_capability('local/eiassesspro:takeassessment', $context);
+    if (!$canview && !$cantake) {
         return;
     }
 

@@ -29,45 +29,48 @@ require_once($GLOBALS['CFG']->libdir . '/formslib.php');
  */
 class ei_survey_form extends \moodleform {
 
+    /**
+     * Form definition.
+     */
     public function definition() {
         $mform = $this->_form;
 
         $options = [
-            1 => '1 - Strongly Disagree',
-            2 => '2 - Disagree',
-            3 => '3 - Neutral',
-            4 => '4 - Agree',
-            5 => '5 - Strongly Agree',
+            1 => get_string('likert_1', 'local_eiassesspro'),
+            2 => get_string('likert_2', 'local_eiassesspro'),
+            3 => get_string('likert_3', 'local_eiassesspro'),
+            4 => get_string('likert_4', 'local_eiassesspro'),
+            5 => get_string('likert_5', 'local_eiassesspro'),
         ];
 
         $mform->addElement('hidden', 'courseid');
         $mform->setType('courseid', PARAM_INT);
 
-        $mform->addElement('header', 'hdr_sa', '1. Self-Awareness');
-        $mform->addElement('select', 'sa1', 'I clearly recognize how my stress or mood affects my study focus.', $options);
-        $mform->addElement('select', 'sa2', 'I accurately understand my academic strengths and weak topics before exams.', $options);
+        $mform->addElement('header', 'hdr_sa', get_string('domain_sa', 'local_eiassesspro'));
+        $mform->addElement('select', 'sa1', get_string('q_sa1', 'local_eiassesspro'), $options);
+        $mform->addElement('select', 'sa2', get_string('q_sa2', 'local_eiassesspro'), $options);
 
-        $mform->addElement('header', 'hdr_sr', '2. Self-Regulation');
-        $mform->addElement('select', 'sr1', 'I stay calm and manage anxiety effectively during difficult tests or deadlines.', $options);
-        $mform->addElement('select', 'sr2', 'I resist distractions and stick to my planned study schedule.', $options);
+        $mform->addElement('header', 'hdr_sr', get_string('domain_sr', 'local_eiassesspro'));
+        $mform->addElement('select', 'sr1', get_string('q_sr1', 'local_eiassesspro'), $options);
+        $mform->addElement('select', 'sr2', get_string('q_sr2', 'local_eiassesspro'), $options);
 
-        $mform->addElement('header', 'hdr_mo', '3. Intrinsic Motivation');
-        $mform->addElement('select', 'mo1', 'I push myself to master challenging subjects even without external pressure.', $options);
-        $mform->addElement('select', 'mo2', 'Setbacks or low quiz scores motivate me to improve rather than give up.', $options);
+        $mform->addElement('header', 'hdr_mo', get_string('domain_mo', 'local_eiassesspro'));
+        $mform->addElement('select', 'mo1', get_string('q_mo1', 'local_eiassesspro'), $options);
+        $mform->addElement('select', 'mo2', get_string('q_mo2', 'local_eiassesspro'), $options);
 
-        $mform->addElement('header', 'hdr_em', '4. Empathy');
-        $mform->addElement('select', 'em1', 'I listen carefully to classmates and instructors perspectives during discussions.', $options);
-        $mform->addElement('select', 'em2', 'I notice when peers are struggling with coursework and offer support.', $options);
+        $mform->addElement('header', 'hdr_em', get_string('domain_em', 'local_eiassesspro'));
+        $mform->addElement('select', 'em1', get_string('q_em1', 'local_eiassesspro'), $options);
+        $mform->addElement('select', 'em2', get_string('q_em2', 'local_eiassesspro'), $options);
 
-        $mform->addElement('header', 'hdr_ss', '5. Social Skills & Help-Seeking');
-        $mform->addElement('select', 'ss1', 'I comfortably reach out to teachers or peers when I do not understand a concept.', $options);
-        $mform->addElement('select', 'ss2', 'I collaborate smoothly and resolve conflicts constructively in group assignments.', $options);
+        $mform->addElement('header', 'hdr_ss', get_string('domain_ss', 'local_eiassesspro'));
+        $mform->addElement('select', 'ss1', get_string('q_ss1', 'local_eiassesspro'), $options);
+        $mform->addElement('select', 'ss2', get_string('q_ss2', 'local_eiassesspro'), $options);
 
         foreach (['sa1', 'sa2', 'sr1', 'sr2', 'mo1', 'mo2', 'em1', 'em2', 'ss1', 'ss2'] as $field) {
             $mform->setDefault($field, 3);
             $mform->setType($field, PARAM_INT);
         }
 
-        $this->add_action_buttons(false, 'Submit EI Check-In & Predict Performance');
+        $this->add_action_buttons(false, get_string('submitassessment', 'local_eiassesspro'));
     }
 }

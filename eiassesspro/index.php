@@ -31,20 +31,33 @@ if (isguestuser()) {
     throw new require_login_exception('Guests cannot access this page.');
 }
 
-// Fetch up to 10 active courses (excluding site home id = 1).
-$courses = $DB->get_records_select(
+// Fetch up to 10 visible courses where the current user holds a relevant capability or is site admin.
+$candidatecourses = $DB->get_records_select(
     'course',
     'id > 1 AND visible = 1',
     null,
     'sortorder ASC, fullname ASC',
     'id, fullname, shortname',
     0,
-    10
+    50
 );
 
 $courselist = [];
-foreach ($courses as $c) {
-    $courselist[(int)$c->id] = format_string($c->fullname);
+$viewablecourseids = [];
+
+foreach ($candidatecourses as $c) {
+    $cctx = context_course::instance((int)$c->id);
+    $hasview = has_capability('local/eiassesspro:viewpredictions', $cctx, $USER);
+    $hastake = has_capability('local/eiassesspro:takeassessment', $cctx, $USER);
+    if ($hasview || $hastake) {
+        $courselist[(int)$c->id] = $c;
+        if ($hasview) {
+            $viewablecourseids[] = (int)$c->id;
+        }
+        if (count($courselist) >= 10) {
+            break;
+        }
+    }
 }
 
 if ($courseid <= 0 && !empty($courselist)) {
@@ -70,53 +83,61 @@ $PAGE->set_title(get_string('pluginname', 'local_eiassesspro'));
 
 echo $OUTPUT->header();
 
-if (count($courselist) > 1) {
-    $selecturl = new moodle_url('/local/eiassesspro/index.php');
-    $courseselect = new single_select($selecturl, 'courseid', $courselist, $courseid, null, 'courseform');
-    $courseselect->set_label('Active Course: ');
-    echo $OUTPUT->render($courseselect);
-}
-
 if ($courseid <= 0 || empty($courselist)) {
-    echo $OUTPUT->notification('No visible courses found on this Moodle site.', 'info');
+    echo $OUTPUT->notification(get_string('nocoursesavailable', 'local_eiassesspro'), 'info');
     echo $OUTPUT->footer();
     exit;
 }
 
-$canview = has_capability('local/eiassesspro:viewpredictions', $context) || is_siteadmin($USER);
-$cantake = has_capability('local/eiassesspro:takeassessment', $context) || is_enrolled($context, $USER->id, '', true);
+if (count($courselist) > 1) {
+    $selectoptions = [];
+    foreach ($courselist as $cid => $cobj) {
+        $selectoptions[$cid] = format_string($cobj->fullname);
+    }
+    $selecturl = new moodle_url('/local/eiassesspro/index.php');
+    $courseselect = new single_select($selecturl, 'courseid', $selectoptions, $courseid, null, 'courseform');
+    $courseselect->set_label(get_string('activecourse', 'local_eiassesspro'));
+    echo $OUTPUT->render($courseselect);
+}
+
+$canview = has_capability('local/eiassesspro:viewpredictions', $context);
+$cantake = has_capability('local/eiassesspro:takeassessment', $context);
 
 if ($canview) {
-    echo $OUTPUT->heading('All-Course Student Averages & Overall Remarks (Up to 10 Courses)', 3);
+    echo $OUTPUT->heading(get_string('multisummaryheading', 'local_eiassesspro'), 3);
 
-    $courseids = array_keys($courselist);
-    $allstudents = [];
+    $sql = "SELECT p.*, u.firstname, u.lastname, u.email
+              FROM {local_eiassesspro_pr} p
+              JOIN {user} u ON u.id = p.userid
+             WHERE p.courseid = :courseid
+          ORDER BY p.predicted_grade_pct ASC";
+    $predictions = $DB->get_records_sql($sql, ['courseid' => $courseid]);
 
-    if (!empty($courseids)) {
-        [$insql, $inparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED);
-        $distinctsql = "SELECT DISTINCT p.userid, u.firstname, u.lastname, u.email
-                          FROM {local_eiassesspro_pr} p
-                          JOIN {user} u ON u.id = p.userid
-                         WHERE p.courseid $insql
-                      ORDER BY u.lastname ASC, u.firstname ASC";
-        $allstudents = $DB->get_records_sql($distinctsql, $inparams);
+    // Restrict multi-course summary strictly to students enrolled in the active course,
+    // and compute cross-course averages only across courses where the viewer has viewpredictions.
+    $enrolledstudents = [];
+    foreach ($predictions as $p) {
+        $uid = (int)$p->userid;
+        if (!isset($enrolledstudents[$uid]) && is_enrolled($context, $uid, '', true)) {
+            $enrolledstudents[$uid] = $p;
+        }
     }
 
-    if (empty($allstudents)) {
-        echo $OUTPUT->notification('No multi-course prediction records available yet.', 'info');
+    if (empty($enrolledstudents)) {
+        echo $OUTPUT->notification(get_string('nomultirecords', 'local_eiassesspro'), 'info');
     } else {
         $summarytable = new html_table();
         $summarytable->head = [
-            'Student',
-            'Courses Tracked',
-            'Avg EI (/100)',
-            'Avg LMS (/100)',
-            'Avg Predicted Score',
-            'Overall Remark',
+            get_string('col_student', 'local_eiassesspro'),
+            get_string('col_coursestracked', 'local_eiassesspro'),
+            get_string('col_avgei', 'local_eiassesspro'),
+            get_string('col_avglms', 'local_eiassesspro'),
+            get_string('col_avgpred', 'local_eiassesspro'),
+            get_string('col_remark', 'local_eiassesspro'),
         ];
 
-        foreach ($allstudents as $st) {
-            $summary = \local_eiassesspro\predictor::get_overall_student_summary((int)$st->userid, 10);
+        foreach ($enrolledstudents as $st) {
+            $summary = \local_eiassesspro\predictor::get_overall_student_summary((int)$st->userid, $viewablecourseids, 10);
             $summarytable->data[] = [
                 fullname($st),
                 $summary['coursecount'],
@@ -130,23 +151,23 @@ if ($canview) {
         echo html_writer::table($summarytable);
     }
 
-    echo $OUTPUT->heading('Cohort Emotional Intelligence & Academic Performance Predictions', 3);
-
-    $sql = "SELECT p.*, u.firstname, u.lastname, u.email
-              FROM {local_eiassesspro_pr} p
-              JOIN {user} u ON u.id = p.userid
-             WHERE p.courseid = :courseid
-          ORDER BY p.predicted_grade_pct ASC";
-    $predictions = $DB->get_records_sql($sql, ['courseid' => $courseid]);
+    echo $OUTPUT->heading(get_string('cohortheading', 'local_eiassesspro'), 3);
 
     if (empty($predictions)) {
-        echo $OUTPUT->notification('No student assessments or predictions generated yet for this course.', 'info');
+        echo $OUTPUT->notification(get_string('nopredictions', 'local_eiassesspro'), 'info');
     } else {
         $table = new html_table();
-        $table->head = ['Student', 'EI Score (/100)', 'LMS Engagement (/100)', 'Predicted Grade', 'Predicted Performance Level', 'Key EI Insights'];
+        $table->head = [
+            get_string('col_student', 'local_eiassesspro'),
+            get_string('col_eiscore', 'local_eiassesspro'),
+            get_string('col_lmsscore', 'local_eiassesspro'),
+            get_string('col_predgrade', 'local_eiassesspro'),
+            get_string('col_predlevel', 'local_eiassesspro'),
+            get_string('col_insights', 'local_eiassesspro'),
+        ];
         foreach ($predictions as $p) {
             $decoded = json_decode($p->insights, true);
-            $insightslist = is_array($decoded) ? implode('<br>• ', $decoded) : '';
+            $insightslist = is_array($decoded) ? implode('<br>• ', array_map('s', $decoded)) : '';
             $table->data[] = [
                 fullname($p),
                 $p->ei_score,
@@ -161,28 +182,28 @@ if ($canview) {
 }
 
 if ($cantake) {
-    echo $OUTPUT->heading('Emotional Intelligence & Study Readiness Check-In', 3);
+    echo $OUTPUT->heading(get_string('checkinheading', 'local_eiassesspro'), 3);
 
     $mform = new \local_eiassesspro\form\ei_survey_form(null, ['courseid' => $courseid]);
     $mform->set_data(['courseid' => $courseid]);
 
     if ($data = $mform->get_data()) {
         $result = \local_eiassesspro\predictor::save_assessment_and_predict((int)$USER->id, $courseid, $data);
-        $overall = \local_eiassesspro\predictor::get_overall_student_summary((int)$USER->id, 10);
+        $overall = \local_eiassesspro\predictor::get_overall_student_summary((int)$USER->id, [$courseid], 10);
 
-        echo $OUTPUT->notification('Your Emotional Intelligence profile has been updated!', 'success');
+        echo $OUTPUT->notification(get_string('profileupdated', 'local_eiassesspro'), 'success');
         echo html_writer::start_div('alert alert-info');
-        echo html_writer::tag('h4', 'Your Academic Readiness Summary');
-        echo html_writer::tag('p', '<strong>Composite EI Score:</strong> ' . $result['ei_score'] . ' / 100');
-        echo html_writer::tag('p', '<strong>LMS Engagement Score:</strong> ' . $result['lms_score'] . ' / 100');
-        echo html_writer::tag('p', '<strong>Predicted Academic Tier:</strong> ' . s($result['performance_level']) . ' (' . $result['predicted_pct'] . '%)');
+        echo html_writer::tag('h4', get_string('readinesssummary', 'local_eiassesspro'));
+        echo html_writer::tag('p', '<strong>' . get_string('compositeeiscore', 'local_eiassesspro') . '</strong> ' . $result['ei_score'] . ' / 100');
+        echo html_writer::tag('p', '<strong>' . get_string('lmsengagementscore', 'local_eiassesspro') . '</strong> ' . $result['lms_score'] . ' / 100');
+        echo html_writer::tag('p', '<strong>' . get_string('predictedtier', 'local_eiassesspro') . '</strong> ' . s($result['performance_level']) . ' (' . $result['predicted_pct'] . '%)');
         if (!empty($result['insights'])) {
             echo html_writer::alist($result['insights']);
         }
         if ($overall['coursecount'] > 0) {
             echo html_writer::empty_tag('hr');
-            echo html_writer::tag('h5', 'All-Course Average (' . $overall['coursecount'] . ' Courses)');
-            echo html_writer::tag('p', '<strong>Average Predicted Score:</strong> ' . $overall['avg_predicted_pct'] . '% | <strong>Overall Remark:</strong> ' . s($overall['remark']));
+            echo html_writer::tag('h5', get_string('allcourseaverage', 'local_eiassesspro', $overall['coursecount']));
+            echo html_writer::tag('p', '<strong>' . get_string('averagepredictedscore', 'local_eiassesspro') . '</strong> ' . $overall['avg_predicted_pct'] . '% | <strong>' . get_string('overallremarklabel', 'local_eiassesspro') . '</strong> ' . s($overall['remark']));
         }
         echo html_writer::end_div();
     } else {

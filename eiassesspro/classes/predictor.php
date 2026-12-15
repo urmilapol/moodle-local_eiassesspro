@@ -27,6 +27,14 @@ defined('MOODLE_INTERNAL') || die();
  */
 class predictor {
 
+    /**
+     * Save student EI assessment responses and generate updated course performance predictions.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @param \stdClass $formdata
+     * @return array
+     */
     public static function save_assessment_and_predict(int $userid, int $courseid, \stdClass $formdata): array {
         global $DB;
 
@@ -67,6 +75,13 @@ class predictor {
         return self::predict_academic_performance($userid, $courseid);
     }
 
+    /**
+     * Calculate academic performance tier combining latest EI score with Moodle LMS engagement.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @return array
+     */
     public static function predict_academic_performance(int $userid, int $courseid): array {
         global $DB;
 
@@ -87,19 +102,19 @@ class predictor {
             $eiscore = (float)$latest->overall_ei;
 
             if ((float)$latest->selfregulation < 3.0) {
-                $insights[] = 'Low Self-Regulation: High vulnerability to exam anxiety and procrastination; break tasks into smaller milestones.';
+                $insights[] = get_string('insight_low_sr', 'local_eiassesspro');
             }
             if ((float)$latest->motivation < 3.0) {
-                $insights[] = 'Low Intrinsic Motivation: May lose momentum on difficult topics; schedule mentor check-ins and clear study goals.';
+                $insights[] = get_string('insight_low_mo', 'local_eiassesspro');
             }
             if ((float)$latest->socialskills < 3.0) {
-                $insights[] = 'Low Social/Help-Seeking Score: Less likely to ask for help early; encourage peer study groups.';
+                $insights[] = get_string('insight_low_ss', 'local_eiassesspro');
             }
             if ((float)$latest->selfregulation >= 4.0 && (float)$latest->motivation >= 4.0) {
-                $insights[] = 'Strong Self-Regulation & Motivation: High academic resilience and strong completion outlook.';
+                $insights[] = get_string('insight_strong_sr_mo', 'local_eiassesspro');
             }
         } else {
-            $insights[] = 'EI self-assessment not yet submitted; score relies on current LMS activity.';
+            $insights[] = get_string('insight_no_ei', 'local_eiassesspro');
         }
 
         // 1. Assignment submission progress (50 pts).
@@ -140,13 +155,13 @@ class predictor {
         $predictedpct = round(($eiscore * 0.45) + ($lmsscore * 0.55), 2);
 
         if ($predictedpct >= 80.0) {
-            $level = 'High Distinction (A)';
+            $level = get_string('tier_high', 'local_eiassesspro');
         } elseif ($predictedpct >= 65.0) {
-            $level = 'Proficient / On-Track (B)';
+            $level = get_string('tier_proficient', 'local_eiassesspro');
         } elseif ($predictedpct >= 50.0) {
-            $level = 'Developing / Moderate (C)';
+            $level = get_string('tier_developing', 'local_eiassesspro');
         } else {
-            $level = 'At-Risk / Needs Support (D/F)';
+            $level = get_string('tier_atrisk', 'local_eiassesspro');
         }
 
         $existing = $DB->get_record('local_eiassesspro_pr', [
@@ -181,18 +196,42 @@ class predictor {
         ];
     }
 
-    public static function get_overall_student_summary(int $userid, int $limitcourses = 10): array {
+    /**
+     * Compute cross-course average scores and an overall academic remark for a student
+     * across an explicit list of authorized course IDs.
+     *
+     * @param int $userid
+     * @param array $allowedcourseids
+     * @param int $limitcourses
+     * @return array
+     */
+    public static function get_overall_student_summary(int $userid, array $allowedcourseids = [], int $limitcourses = 10): array {
         global $DB;
+
+        if (empty($allowedcourseids)) {
+            return [
+                'coursecount' => 0,
+                'avg_ei' => 0.0,
+                'avg_lms' => 0.0,
+                'avg_predicted_pct' => 0.0,
+                'remark' => get_string('nopredictionsyet', 'local_eiassesspro'),
+                'courses' => [],
+            ];
+        }
+
+        [$insql, $inparams] = $DB->get_in_or_equal($allowedcourseids, SQL_PARAMS_NAMED);
+        $inparams['userid'] = $userid;
 
         $sql = "SELECT p.courseid, c.fullname, p.ei_score, p.lms_engagement_score, p.predicted_grade_pct, p.performance_level
                   FROM {local_eiassesspro_pr} p
                   JOIN {course} c ON c.id = p.courseid
                  WHERE p.userid = :userid
+                   AND p.courseid $insql
                    AND c.id > 1
                    AND c.visible = 1
               ORDER BY c.sortorder ASC, c.fullname ASC";
 
-        $records = $DB->get_records_sql($sql, ['userid' => $userid], 0, $limitcourses);
+        $records = $DB->get_records_sql($sql, $inparams, 0, $limitcourses);
 
         if (empty($records)) {
             return [
@@ -200,7 +239,7 @@ class predictor {
                 'avg_ei' => 0.0,
                 'avg_lms' => 0.0,
                 'avg_predicted_pct' => 0.0,
-                'remark' => 'No course predictions available yet.',
+                'remark' => get_string('nopredictionsyet', 'local_eiassesspro'),
                 'courses' => [],
             ];
         }
@@ -221,13 +260,13 @@ class predictor {
         $avgpred = round($sumpred / $count, 2);
 
         if ($avgpred >= 80.0 && $avgei >= 70.0) {
-            $remark = 'Strong Overall Standing: High predicted performance supported by strong emotional self-regulation and engagement across courses.';
+            $remark = get_string('remark_strong', 'local_eiassesspro');
         } elseif ($avgpred >= 65.0) {
-            $remark = 'Satisfactory Overall Standing: On track across courses; targeted study habits can lift borderline subjects further.';
+            $remark = get_string('remark_satisfactory', 'local_eiassesspro');
         } elseif ($avgpred >= 50.0) {
-            $remark = 'Moderate / Variable Standing: Needs closer time management, consistent submissions, and active help-seeking in lower-scoring courses.';
+            $remark = get_string('remark_moderate', 'local_eiassesspro');
         } else {
-            $remark = 'Priority Support Recommended: Predicted performance is below threshold across tracked courses; schedule academic mentoring and workload review.';
+            $remark = get_string('remark_priority', 'local_eiassesspro');
         }
 
         return [

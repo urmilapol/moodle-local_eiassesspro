@@ -27,10 +27,18 @@ defined('MOODLE_INTERNAL') || die();
  */
 class evaluate_performance extends \core\task\scheduled_task {
 
+    /**
+     * Return task name.
+     *
+     * @return string
+     */
     public function get_name() {
         return get_string('pluginname', 'local_eiassesspro');
     }
 
+    /**
+     * Execute task to recalculate predictions for existing assessment pairs.
+     */
     public function execute() {
         global $DB;
 

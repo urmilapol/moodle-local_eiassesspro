@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Capability definitions for local_eiassesspro.
+ * Scheduled task definitions for local_eiassesspro.
  *
  * @package    local_eiassesspro
  * @copyright  2026 Urmila R. Pol
@@ -24,21 +24,14 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$capabilities = [
-    'local/eiassesspro:takeassessment' => [
-        'captype' => 'write',
-        'contextlevel' => CONTEXT_COURSE,
-        'archetypes' => [
-            'student' => CAP_ALLOW,
-        ],
-    ],
-    'local/eiassesspro:viewpredictions' => [
-        'riskbitmask' => RISK_PERSONAL,
-        'captype' => 'read',
-        'contextlevel' => CONTEXT_COURSE,
-        'archetypes' => [
-            'manager' => CAP_ALLOW,
-            'editingteacher' => CAP_ALLOW,
-        ],
+$tasks = [
+    [
+        'classname' => 'local_eiassesspro\task\evaluate_performance',
+        'blocking' => 0,
+        'minute' => '30',
+        'hour' => '2',
+        'day' => '*',
+        'month' => '*',
+        'dayofweek' => '*',
     ],
 ];

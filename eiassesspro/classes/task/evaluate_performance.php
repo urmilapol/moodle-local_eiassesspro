@@ -16,7 +16,7 @@
 
 namespace local_eiassesspro\task;
 
-defined('MOODLE_INTERNAL') || die();
+//defined('MOODLE_INTERNAL') || die();
 
 /**
  * Scheduled task to refresh student academic performance predictions.

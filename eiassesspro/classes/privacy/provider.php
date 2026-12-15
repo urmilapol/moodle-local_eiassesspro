@@ -14,6 +14,14 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+/**
+ * Privacy API provider for local_eiassesspro.
+ *
+ * @package    local_eiassesspro
+ * @copyright  2026 Urmila R. Pol
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 namespace local_eiassesspro\privacy;
 
 use core_privacy\local\metadata\collection;
@@ -21,8 +29,6 @@ use core_privacy\local\request\approved_contextlist;
 use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\contextlist;
 use core_privacy\local\request\userlist;
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Privacy API provider for local_eiassesspro.
@@ -33,9 +39,8 @@ defined('MOODLE_INTERNAL') || die();
  */
 class provider implements
     \core_privacy\local\metadata\provider,
-    \core_privacy\local\request\plugin\provider,
-    \core_privacy\local\request\core_userlist_provider {
-
+    \core_privacy\local\request\core_userlist_provider,
+    \core_privacy\local\request\plugin\provider {
     /**
      * Describe metadata stored in plugin database tables.
      *
@@ -191,3 +196,4 @@ class provider implements
         }
     }
 }
+

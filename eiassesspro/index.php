@@ -137,7 +137,11 @@ if ($canview) {
         ];
 
         foreach ($enrolledstudents as $st) {
-            $summary = \local_eiassesspro\predictor::get_overall_student_summary((int)$st->userid, $viewablecourseids, 10);
+            $summary = \local_eiassesspro\predictor::get_overall_student_summary(
+                (int)$st->userid,
+                $viewablecourseids,
+                10
+            );
             $summarytable->data[] = [
                 fullname($st),
                 $summary['coursecount'],
@@ -194,16 +198,34 @@ if ($cantake) {
         echo $OUTPUT->notification(get_string('profileupdated', 'local_eiassesspro'), 'success');
         echo html_writer::start_div('alert alert-info');
         echo html_writer::tag('h4', get_string('readinesssummary', 'local_eiassesspro'));
-        echo html_writer::tag('p', '<strong>' . get_string('compositeeiscore', 'local_eiassesspro') . '</strong> ' . $result['ei_score'] . ' / 100');
-        echo html_writer::tag('p', '<strong>' . get_string('lmsengagementscore', 'local_eiassesspro') . '</strong> ' . $result['lms_score'] . ' / 100');
-        echo html_writer::tag('p', '<strong>' . get_string('predictedtier', 'local_eiassesspro') . '</strong> ' . s($result['performance_level']) . ' (' . $result['predicted_pct'] . '%)');
+        echo html_writer::tag(
+            'p',
+            '<strong>' . get_string('compositeeiscore', 'local_eiassesspro') . '</strong> ' .
+            $result['ei_score'] . ' / 100'
+        );
+        echo html_writer::tag(
+            'p',
+            '<strong>' . get_string('lmsengagementscore', 'local_eiassesspro') . '</strong> ' .
+            $result['lms_score'] . ' / 100'
+        );
+        echo html_writer::tag(
+            'p',
+            '<strong>' . get_string('predictedtier', 'local_eiassesspro') . '</strong> ' .
+            s($result['performance_level']) . ' (' . $result['predicted_pct'] . '%)'
+        );
         if (!empty($result['insights'])) {
             echo html_writer::alist($result['insights']);
         }
         if ($overall['coursecount'] > 0) {
             echo html_writer::empty_tag('hr');
             echo html_writer::tag('h5', get_string('allcourseaverage', 'local_eiassesspro', $overall['coursecount']));
-            echo html_writer::tag('p', '<strong>' . get_string('averagepredictedscore', 'local_eiassesspro') . '</strong> ' . $overall['avg_predicted_pct'] . '% | <strong>' . get_string('overallremarklabel', 'local_eiassesspro') . '</strong> ' . s($overall['remark']));
+            echo html_writer::tag(
+                'p',
+                '<strong>' . get_string('averagepredictedscore', 'local_eiassesspro') . '</strong> ' .
+                $overall['avg_predicted_pct'] . '% | <strong>' .
+                get_string('overallremarklabel', 'local_eiassesspro') . '</strong> ' .
+                s($overall['remark'])
+            );
         }
         echo html_writer::end_div();
     } else {

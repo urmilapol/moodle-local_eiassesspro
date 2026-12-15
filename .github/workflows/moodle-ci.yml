@@ -52,7 +52,7 @@ jobs:
 
       - name: Install Moodle
         run: |
-          moodle-plugin-ci install --db-host=127.0.0.1
+          moodle-plugin-ci install --db-host=127.0.0.1 --plugin=plugin/eiassesspro
         env:
           DB: pgsql
           MOODLE_BRANCH: ${{ matrix.moodle-branch }}

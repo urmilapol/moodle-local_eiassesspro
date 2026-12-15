@@ -75,7 +75,7 @@ jobs:
 
       - name: Grunt
         if: always()
-        run: moodle-plugin-ci grunt --no-lint
+        run: moodle-plugin-ci grunt
 
       - name: Code Checker
         if: always()

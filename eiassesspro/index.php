@@ -106,7 +106,8 @@ $cantake = has_capability('local/eiassesspro:takeassessment', $context);
 if ($canview) {
     echo $OUTPUT->heading(get_string('multisummaryheading', 'local_eiassesspro'), 3);
 
-    $sql = "SELECT p.*, u.firstname, u.lastname, u.email
+    $namefields = \core_user\fields::for_name()->get_sql('u', false, '', '', false)->selects;
+    $sql = "SELECT p.*, u.email, {$namefields}
               FROM {local_eiassesspro_pr} p
               JOIN {user} u ON u.id = p.userid
              WHERE p.courseid = :courseid

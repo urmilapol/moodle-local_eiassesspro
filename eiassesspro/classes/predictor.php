@@ -14,7 +14,17 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+/**
+ * Emotional Intelligence and Academic Performance Prediction engine.
+ *
+ * @package    local_eiassesspro
+ * @copyright  2026 Urmila R. Pol
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 namespace local_eiassesspro;
+
+defined('MOODLE_INTERNAL') || die();
 
 /**
  * Emotional Intelligence and Academic Performance Prediction engine.
@@ -126,17 +136,30 @@ class predictor {
         $submitted = $DB->count_records_sql($submitsql, ['courseid' => $courseid, 'userid' => $userid]);
         $assignpts = ($totalassign > 0) ? min(50.0, ($submitted / $totalassign) * 50.0) : 35.0;
 
-        // 2. Course gradebook standing (35 pts).
-        $gradesql = "SELECT gg.finalgrade, gi.grademax
+        // 2. Course gradebook standing (35 pts) - exclude hidden grades/items unless visible.
+        $gradepts = 22.0;
+        $coursecontext = \context_course::instance($courseid);
+        $canviewhidden = has_capability('moodle/grade:viewhidden', $coursecontext, $userid);
+
+        $gradesql = "SELECT gg.id, gg.finalgrade, gg.hidden AS gradehidden, gg.locktime,
+                            gi.id AS itemid, gi.grademax, gi.hidden AS itemhidden, gi.locktime AS itemlocktime
                        FROM {grade_grades} gg
                        JOIN {grade_items} gi ON gi.id = gg.itemid
                       WHERE gi.courseid = :courseid
                         AND gi.itemtype = 'course'
                         AND gg.userid = :userid";
         $coursegrade = $DB->get_record_sql($gradesql, ['courseid' => $courseid, 'userid' => $userid]);
-        $gradepts = 22.0;
+
         if ($coursegrade && $coursegrade->finalgrade !== null && (float)$coursegrade->grademax > 0) {
-            $gradepts = ((float)$coursegrade->finalgrade / (float)$coursegrade->grademax) * 35.0;
+            $now = time();
+            $itemhidden = ((int)$coursegrade->itemhidden === 1) ||
+                ((int)$coursegrade->itemhidden > 1 && (int)$coursegrade->itemhidden > $now);
+            $gradehidden = ((int)$coursegrade->gradehidden === 1) ||
+                ((int)$coursegrade->gradehidden > 1 && (int)$coursegrade->gradehidden > $now);
+
+            if ($canviewhidden || (!$itemhidden && !$gradehidden)) {
+                $gradepts = ((float)$coursegrade->finalgrade / (float)$coursegrade->grademax) * 35.0;
+            }
         }
 
         // 3. Forum participation (15 pts).
@@ -205,7 +228,11 @@ class predictor {
     public static function get_overall_student_summary(int $userid, array $allowedcourseids = [], int $limitcourses = 10): array {
         global $DB;
 
-        if (empty($allowedcourseids)) {
+        $courseids = array_values(array_unique(array_filter(array_map('intval', $allowedcourseids), static function($id) {
+            return $id > 1;
+        })));
+
+        if (empty($courseids) || $limitcourses <= 0) {
             return [
                 'coursecount' => 0,
                 'avg_ei' => 0.0,
@@ -216,21 +243,33 @@ class predictor {
             ];
         }
 
-        [$insql, $inparams] = $DB->get_in_or_equal($allowedcourseids, SQL_PARAMS_NAMED);
+        [$insql, $inparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED);
         $inparams['userid'] = $userid;
 
-        $sql = "SELECT p.courseid, c.fullname, p.ei_score, p.lms_engagement_score, p.predicted_grade_pct, p.performance_level
+        $sql = "SELECT p.id, p.courseid, c.fullname, p.ei_score, p.lms_engagement_score,
+                       p.predicted_grade_pct, p.performance_level, p.timemodified
                   FROM {local_eiassesspro_pr} p
                   JOIN {course} c ON c.id = p.courseid
                  WHERE p.userid = :userid
                    AND p.courseid $insql
                    AND c.id > 1
                    AND c.visible = 1
-              ORDER BY c.sortorder ASC, c.fullname ASC";
+              ORDER BY p.timemodified DESC, p.id DESC";
 
-        $records = $DB->get_records_sql($sql, $inparams, 0, $limitcourses);
+        $rows = $DB->get_recordset_sql($sql, $inparams);
+        $courses = [];
+        foreach ($rows as $row) {
+            $cid = (int)$row->courseid;
+            if (!isset($courses[$cid])) {
+                $courses[$cid] = $row;
+                if (count($courses) >= $limitcourses) {
+                    break;
+                }
+            }
+        }
+        $rows->close();
 
-        if (empty($records)) {
+        if (empty($courses)) {
             return [
                 'coursecount' => 0,
                 'avg_ei' => 0.0,
@@ -241,12 +280,12 @@ class predictor {
             ];
         }
 
-        $count = count($records);
+        $count = count($courses);
         $sumei = 0.0;
         $sumlms = 0.0;
         $sumpred = 0.0;
 
-        foreach ($records as $rec) {
+        foreach ($courses as $rec) {
             $sumei += (float)$rec->ei_score;
             $sumlms += (float)$rec->lms_engagement_score;
             $sumpred += (float)$rec->predicted_grade_pct;
@@ -272,7 +311,7 @@ class predictor {
             'avg_lms' => $avglms,
             'avg_predicted_pct' => $avgpred,
             'remark' => $remark,
-            'courses' => $records,
+            'courses' => $courses,
         ];
     }
 }

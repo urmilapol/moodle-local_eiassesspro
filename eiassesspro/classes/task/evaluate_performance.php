@@ -34,14 +34,36 @@ class evaluate_performance extends \core\task\scheduled_task {
     }
 
     /**
-     * Execute task to recalculate predictions for existing assessment pairs.
+     * Execute task to recalculate predictions for all student-course pairs.
      */
     public function execute() {
         global $DB;
 
-        $pairs = $DB->get_records_sql("SELECT DISTINCT userid, courseid FROM {local_eiassesspro_ei}");
+        // Use a unique composite key as the first column so multi-course students are not overwritten.
+        $sql = "SELECT " . $DB->sql_concat('ei.userid', "'_'", 'ei.courseid') . " AS pairkey,
+                       ei.userid,
+                       ei.courseid
+                  FROM {local_eiassesspro_ei} ei
+                  JOIN {course} c ON c.id = ei.courseid
+                  JOIN {user} u ON u.id = ei.userid
+                 WHERE c.id > 1
+                   AND u.deleted = 0
+              GROUP BY ei.userid, ei.courseid, c.id, u.id";
+
+        $pairs = $DB->get_recordset_sql($sql);
         foreach ($pairs as $pair) {
-            \local_eiassesspro\predictor::predict_academic_performance((int)$pair->userid, (int)$pair->courseid);
+            try {
+                \local_eiassesspro\predictor::predict_academic_performance(
+                    (int)$pair->userid,
+                    (int)$pair->courseid
+                );
+            } catch (\Throwable $e) {
+                mtrace(
+                    "local_eiassesspro: failed to refresh prediction for user {$pair->userid} " .
+                    "in course {$pair->courseid}: " . $e->getMessage()
+                );
+            }
         }
+        $pairs->close();
     }
 }

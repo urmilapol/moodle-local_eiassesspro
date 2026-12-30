@@ -22,6 +22,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+defined('MOODLE_INTERNAL') || die();
+
 /**
  * Restores course-level EI assessments and predictions for local_eiassesspro.
  */
@@ -34,8 +36,7 @@ class restore_local_eiassesspro_plugin extends restore_local_plugin {
     protected function define_course_plugin_structure() {
         $paths = [];
 
-        $userinfo = $this->get_setting_value('userinfo');
-        if (!$userinfo) {
+        if (!$this->include_user_data()) {
             return $paths;
         }
 
@@ -43,6 +44,18 @@ class restore_local_eiassesspro_plugin extends restore_local_plugin {
         $paths[] = new restore_path_element('prediction', '/course/plugin_element/predictions/prediction');
 
         return $paths;
+    }
+
+    /**
+     * Safely determine whether user data should be restored for this task.
+     *
+     * @return bool
+     */
+    protected function include_user_data(): bool {
+        if ($this->task->setting_exists('users')) {
+            return (bool)$this->task->get_setting_value('users');
+        }
+        return (bool)$this->get_setting_value('userinfo');
     }
 
     /**
@@ -54,7 +67,11 @@ class restore_local_eiassesspro_plugin extends restore_local_plugin {
         global $DB;
 
         $data = (object)$data;
-        $newuserid = (int)$this->get_mappingid('user', $data->userid);
+        if (empty($data->userid)) {
+            return;
+        }
+
+        $newuserid = (int)$this->get_mappingid('user', (int)$data->userid);
         if ($newuserid <= 0) {
             return;
         }
@@ -62,13 +79,13 @@ class restore_local_eiassesspro_plugin extends restore_local_plugin {
         $record = (object)[
             'userid' => $newuserid,
             'courseid' => (int)$this->task->get_courseid(),
-            'selfawareness' => (float)$data->selfawareness,
-            'selfregulation' => (float)$data->selfregulation,
-            'motivation' => (float)$data->motivation,
-            'empathy' => (float)$data->empathy,
-            'socialskills' => (float)$data->socialskills,
-            'overall_ei' => (float)$data->overall_ei,
-            'timecreated' => (int)$data->timecreated,
+            'selfawareness' => (float)($data->selfawareness ?? 0),
+            'selfregulation' => (float)($data->selfregulation ?? 0),
+            'motivation' => (float)($data->motivation ?? 0),
+            'empathy' => (float)($data->empathy ?? 0),
+            'socialskills' => (float)($data->socialskills ?? 0),
+            'overall_ei' => (float)($data->overall_ei ?? 0),
+            'timecreated' => (int)($data->timecreated ?? time()),
         ];
 
         $DB->insert_record('local_eiassesspro_ei', $record);
@@ -83,7 +100,11 @@ class restore_local_eiassesspro_plugin extends restore_local_plugin {
         global $DB;
 
         $data = (object)$data;
-        $newuserid = (int)$this->get_mappingid('user', $data->userid);
+        if (empty($data->userid)) {
+            return;
+        }
+
+        $newuserid = (int)$this->get_mappingid('user', (int)$data->userid);
         if ($newuserid <= 0) {
             return;
         }
@@ -93,12 +114,12 @@ class restore_local_eiassesspro_plugin extends restore_local_plugin {
         $record = (object)[
             'userid' => $newuserid,
             'courseid' => $targetcourseid,
-            'ei_score' => (float)$data->ei_score,
-            'lms_engagement_score' => (float)$data->lms_engagement_score,
-            'predicted_grade_pct' => (float)$data->predicted_grade_pct,
-            'performance_level' => (string)$data->performance_level,
+            'ei_score' => (float)($data->ei_score ?? 0),
+            'lms_engagement_score' => (float)($data->lms_engagement_score ?? 0),
+            'predicted_grade_pct' => (float)($data->predicted_grade_pct ?? 0),
+            'performance_level' => (string)($data->performance_level ?? ''),
             'insights' => $data->insights ?? null,
-            'timemodified' => (int)$data->timemodified,
+            'timemodified' => (int)($data->timemodified ?? time()),
         ];
 
         $existing = $DB->get_record('local_eiassesspro_pr', [

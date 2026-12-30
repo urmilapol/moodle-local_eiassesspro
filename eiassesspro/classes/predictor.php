@@ -24,8 +24,6 @@
 
 namespace local_eiassesspro;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Emotional Intelligence and Academic Performance Prediction engine.
  *
@@ -228,7 +226,7 @@ class predictor {
     public static function get_overall_student_summary(int $userid, array $allowedcourseids = [], int $limitcourses = 10): array {
         global $DB;
 
-        $courseids = array_values(array_unique(array_filter(array_map('intval', $allowedcourseids), static function($id) {
+        $courseids = array_values(array_unique(array_filter(array_map('intval', $allowedcourseids), static function ($id) {
             return $id > 1;
         })));
 

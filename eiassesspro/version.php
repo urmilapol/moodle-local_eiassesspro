@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_eiassesspro';
-$plugin->version   = 2026122401;
+$plugin->version   = 2026123001;
 $plugin->requires  = 2022041904;
 $plugin->supported = [400, 400];
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = 'v1.1.2-m40';
+$plugin->release   = 'v1.1.3-m40';

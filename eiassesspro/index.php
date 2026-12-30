@@ -31,7 +31,7 @@ if (isguestuser()) {
     throw new require_login_exception('Guests cannot access this page.');
 }
 
-// Fetch up to 10 visible courses where the current user holds a relevant capability or is site admin.
+// Fetch up to 10 visible courses where the current user holds a relevant capability.
 $candidatecourses = $DB->get_records_select(
     'course',
     'id > 1 AND visible = 1',
@@ -56,6 +56,26 @@ foreach ($candidatecourses as $c) {
         }
         if (count($courselist) >= 10) {
             break;
+        }
+    }
+}
+
+// Explicitly check the requested course ID even if it falls outside the first 50 site courses.
+if ($courseid > 1 && !isset($courselist[$courseid])) {
+    $requestedcourse = $DB->get_record('course', ['id' => $courseid], 'id, fullname, shortname, visible');
+    if ($requestedcourse) {
+        $reqctx = context_course::instance($courseid);
+        $canseecourse = !empty($requestedcourse->visible) ||
+            has_capability('moodle/course:viewhiddencourses', $reqctx, $USER);
+        if ($canseecourse) {
+            $hasview = has_capability('local/eiassesspro:viewpredictions', $reqctx, $USER);
+            $hastake = has_capability('local/eiassesspro:takeassessment', $reqctx, $USER);
+            if ($hasview || $hastake) {
+                $courselist[$courseid] = $requestedcourse;
+                if ($hasview) {
+                    $viewablecourseids[] = $courseid;
+                }
+            }
         }
     }
 }
@@ -114,8 +134,7 @@ if ($canview) {
           ORDER BY p.predicted_grade_pct ASC";
     $predictions = $DB->get_records_sql($sql, ['courseid' => $courseid]);
 
-    // Restrict multi-course summary strictly to students enrolled in the active course,
-    // and compute cross-course averages only across courses where the viewer has viewpredictions.
+    // Restrict multi-course summary and cohort table strictly to actively enrolled students.
     $enrolledstudents = [];
     foreach ($predictions as $p) {
         $uid = (int)$p->userid;
@@ -158,7 +177,7 @@ if ($canview) {
 
     echo $OUTPUT->heading(get_string('cohortheading', 'local_eiassesspro'), 3);
 
-    if (empty($predictions)) {
+    if (empty($enrolledstudents)) {
         echo $OUTPUT->notification(get_string('nopredictions', 'local_eiassesspro'), 'info');
     } else {
         $table = new html_table();
@@ -170,7 +189,7 @@ if ($canview) {
             get_string('col_predlevel', 'local_eiassesspro'),
             get_string('col_insights', 'local_eiassesspro'),
         ];
-        foreach ($predictions as $p) {
+        foreach ($enrolledstudents as $p) {
             $decoded = json_decode($p->insights, true);
             $insightslist = is_array($decoded) ? implode('<br>• ', array_map('s', $decoded)) : '';
             $table->data[] = [
